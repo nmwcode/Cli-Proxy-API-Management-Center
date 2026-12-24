@@ -170,9 +170,9 @@ describe('routing board rendering', () => {
       'More information about Credentials per round',
     ]);
 
-    // The strategy tip compares all three strategies, not just the selected one.
+    // The strategy tip compares every strategy, not just the selected one.
     const strategyTip = html.slice(html.indexOf(tips[1]), html.indexOf(tips[2]));
-    for (const key of ['round_robin', 'weighted_round_robin', 'fill_first']) {
+    for (const key of ['round_robin', 'weighted_round_robin', 'fill_first', 'reset_first']) {
       expect(strategyTip).toContain(i18n.t(`routing.strategy_${key}_desc`));
     }
 
