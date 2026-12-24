@@ -117,4 +117,20 @@ describe('Antigravity grouped timeline', () => {
       expect(markup).not.toContain('role="status"');
     }
   });
+
+  test('hidden names are not revealed by any tooltip', () => {
+    const accountName = 'person@example.com';
+    const markup = renderToStaticMarkup(
+      createElement(QuotaTimeline, {
+        entries: [{ type: 'antigravity', file: { name: 'account.json', type: 'antigravity' } }],
+        quotaFor: () => quota,
+        displayNameFor: () => accountName,
+        resolvedTheme: 'light',
+        namesHidden: true,
+        now,
+      })
+    );
+    expect(markup).toContain(accountName);
+    expect(markup).not.toMatch(/title="[^"]*person@example\.com/);
+  });
 });

@@ -36,6 +36,8 @@ export type QuotaCardProps = {
   entry: QuotaFileEntry;
   quota?: QuotaCardState;
   resolvedTheme: ResolvedTheme;
+  /** Drops the tooltip that would reveal a masked account name. */
+  nameHidden?: boolean;
   canRefresh: boolean;
   resetting: boolean;
   /** Initial cascade delay; null disables entrance motion for later mounts. */
@@ -57,6 +59,7 @@ export function QuotaCard(props: QuotaCardProps) {
     entry,
     quota,
     resolvedTheme,
+    nameHidden = false,
     canRefresh,
     resetting,
     entranceDelayMs,
@@ -157,7 +160,11 @@ export function QuotaCard(props: QuotaCardProps) {
             <span className={styles.iconFallback}>{typeLabel.slice(0, 1).toUpperCase()}</span>
           </ProviderArtwork>
         </span>
-        <span className={styles.fileName} title={displayName}>
+        <span
+          className={styles.fileName}
+          title={nameHidden ? undefined : displayName}
+          data-account-name
+        >
           {displayName}
         </span>
         {glance !== undefined && (

@@ -57,6 +57,8 @@ export interface QuotaTimelineProps {
   quotaFor: (entry: QuotaFileEntry) => QuotaCardState | undefined;
   displayNameFor: (name: string) => string;
   resolvedTheme: ResolvedTheme;
+  /** Drops the tooltips that would reveal masked account names. */
+  namesHidden?: boolean;
   /** Injectable for tests/screenshots; defaults to the real clock. */
   now?: number;
   /** Injectable initial zoom for tests/screenshots; defaults to the weekly view. */
@@ -70,6 +72,7 @@ export function QuotaTimeline({
   quotaFor,
   displayNameFor,
   resolvedTheme,
+  namesHidden = false,
   now: nowProp,
   initialMode = 'weekly',
   initialOffset = 0,
@@ -294,6 +297,7 @@ export function QuotaTimeline({
                 cells={cells}
                 nowPercent={nowPercent}
                 resolvedTheme={resolvedTheme}
+                nameHidden={namesHidden}
               />
             ))}
           </>
@@ -334,9 +338,10 @@ interface LaneProps {
   cells: { at: number; isWeekend: boolean; isDayStart: boolean }[];
   nowPercent: number | null;
   resolvedTheme: ResolvedTheme;
+  nameHidden: boolean;
 }
 
-function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneProps) {
+function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme, nameHidden }: LaneProps) {
   const { t, i18n } = useTranslation();
 
   const windows = useMemo(
@@ -367,7 +372,11 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
       <div className={styles.laneHead}>
         <div className={styles.laneTop}>
           <span className={styles.laneDot} />
-          <span className={styles.laneName} title={lane.accountName ?? lane.displayName}>
+          <span
+            className={styles.laneName}
+            data-account-name
+            title={nameHidden ? undefined : (lane.accountName ?? lane.displayName)}
+          >
             {lane.accountName ?? lane.displayName}
           </span>
           {periodLabel && <span className={styles.lanePeriod}>{periodLabel}</span>}
@@ -422,7 +431,7 @@ function Lane({ lane, span, now, mode, cells, nowPercent, resolvedTheme }: LaneP
                 key={window.startMs}
                 className={`${styles.window} ${styles[`window${capitalize(window.state)}`]}`}
                 style={{ left: `${window.leftPercent}%`, width: `${window.widthPercent}%` }}
-                title={`${lane.displayName}\n${formatDay(window.startMs)} ${formatTime(
+                title={`${nameHidden ? '' : `${lane.displayName}\n`}${formatDay(window.startMs)} ${formatTime(
                   window.startMs
                 )} → ${formatDay(window.endMs)} ${formatTime(window.endMs)}${
                   window.remaining !== null ? `\n${window.remaining}% remaining` : ''

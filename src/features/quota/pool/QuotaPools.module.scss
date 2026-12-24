@@ -1,0 +1,274 @@
+@use '../../../styles/mixins' as *;
+
+.pools {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.muted {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--bg-primary);
+
+  button {
+    border: 0;
+    border-radius: 8px;
+    padding: 7px 12px;
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+      background-color 160ms ease-out,
+      color 160ms ease-out;
+
+    &[aria-pressed='true'] {
+      background: var(--bg-hover);
+      box-shadow: inset 0 0 0 1px var(--text-tertiary);
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+  }
+}
+
+.select {
+  min-width: 140px;
+}
+
+.range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+
+  button {
+    display: inline-flex;
+    border: 0;
+    border-radius: 8px;
+    padding: 6px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 160ms ease-out;
+
+    &:hover {
+      background: var(--bg-hover);
+    }
+  }
+}
+
+.nextRange svg {
+  transform: rotate(180deg);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--bg-primary);
+}
+
+.provider {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+}
+
+.summary {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.headline {
+  margin: 0;
+
+  strong {
+    font-size: 40px;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  text-align: right;
+
+  dt {
+    color: var(--text-tertiary);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.chart {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px 10px;
+  margin-top: 20px;
+}
+
+.axisY {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin: -8px 0;
+  text-align: right;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.axisX {
+  grid-column: 2;
+  display: flex;
+  color: var(--text-tertiary);
+  font-size: 12px;
+
+  span {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  b {
+    font-weight: inherit;
+  }
+}
+
+.plot {
+  position: relative;
+  height: 260px;
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+}
+
+.grid,
+.past,
+.future {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.past,
+.future {
+  stroke: var(--pool-color);
+  stroke-width: 2.5;
+}
+
+.future {
+  stroke-dasharray: 7 5;
+}
+
+.now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-tertiary);
+  pointer-events: none;
+
+  > span {
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    padding-bottom: 3px;
+    transform: translateX(-50%);
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  i {
+    position: absolute;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--bg-primary);
+    border-radius: 50%;
+    background: var(--pool-color);
+    transform: translate(-50%, -50%);
+  }
+}
+
+.tooltip {
+  position: absolute;
+  bottom: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--floating-surface);
+  box-shadow: var(--floating-shadow);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(8px);
+
+  &[data-flip] {
+    transform: translateX(calc(-100% - 8px));
+  }
+}
+
+@include mobile {
+  .axisX b {
+    display: none;
+  }
+
+  .stats {
+    text-align: left;
+  }
+
+  .range {
+    margin-left: 0;
+  }
+}

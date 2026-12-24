@@ -12,6 +12,12 @@
   min-width: 0;
 }
 
+/* Filenames and lane names contain account emails. */
+.page[data-mask-accounts] [data-account-name] {
+  filter: blur(6px);
+  user-select: none;
+}
+
 /* ---------- 工作区（tabs + 网格 + 分页） ---------- */
 
 .workbench {
