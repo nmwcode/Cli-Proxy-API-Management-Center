@@ -13,6 +13,7 @@ export interface QuotaClassMap {
   // 额度行（五个提供商共用）
   quotaRow: string;
   quotaRowHeader: string;
+  quotaRowHeaderWrap: string;
   quotaModel: string;
   quotaMeta: string;
   quotaPercent: string;
@@ -55,6 +56,7 @@ export interface QuotaClassMap {
 export const QUOTA_CLASS_KEYS: readonly (keyof QuotaClassMap)[] = [
   'quotaRow',
   'quotaRowHeader',
+  'quotaRowHeaderWrap',
   'quotaModel',
   'quotaMeta',
   'quotaPercent',

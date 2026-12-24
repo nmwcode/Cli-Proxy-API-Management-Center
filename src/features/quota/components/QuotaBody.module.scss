@@ -35,6 +35,16 @@
   @include text-ellipsis;
 }
 
+/* A sentence in place of a percentage does not fit beside its label. */
+.quotaRowHeaderWrap {
+  flex-wrap: wrap;
+
+  .quotaMeta {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+  }
+}
+
 /* The extra-usage state describes this label, not the credential. */
 .claudeExtraUsageTitle {
   display: inline-flex;

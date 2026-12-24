@@ -93,6 +93,16 @@ button.quotaMessageAction {
   gap: 8px;
 }
 
+/* A sentence in place of a percentage does not fit beside its label. */
+.quotaRowHeaderWrap {
+  flex-wrap: wrap;
+
+  .quotaMeta {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+  }
+}
+
 .quotaModel {
   min-width: 0;
   font-size: $quota-font-size;
