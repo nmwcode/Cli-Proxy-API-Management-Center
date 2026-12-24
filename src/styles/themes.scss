@@ -182,34 +182,34 @@
 
 // 深色主题：墨色底 + 深普鲁士蓝
 [data-theme='dark'] {
-  --bg-secondary: #151412; // 页面背景
-  --bg-primary: #16171b; // 容器/卡片背景
-  --bg-tertiary: #1f2025; // hover/次级背景
-  --bg-hover: #26272e;
-  --bg-quinary: #121317;
+  --bg-secondary: #000000; // 页面背景
+  --bg-primary: #101010; // 容器/卡片背景
+  --bg-tertiary: #1a1a1a; // hover/次级背景
+  --bg-hover: #262626;
+  --bg-quinary: #0a0a0a;
   --bg-error-light: rgba(238, 106, 88, 0.14);
-  --sidebar-bg: #0a0b0d;
-  --floating-surface: #1f2026;
+  --sidebar-bg: #000000;
+  --floating-surface: #1a1a1a;
   --floating-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
 
   --text-primary: #eeeef2;
-  --text-secondary: #adaeb8;
-  --text-tertiary: #858794;
-  --text-quaternary: #565865;
+  --text-secondary: #adadad;
+  --text-tertiary: #8f8f8f;
+  --text-quaternary: #585858;
   --text-muted: var(--text-tertiary);
 
-  --border-color: #2a2b32;
+  --border-color: #242424;
   --border-secondary: var(--border-color);
-  --border-primary: #383a44;
-  --border-hover: #4a4d59;
+  --border-primary: #333333;
+  --border-hover: #4a4a4a;
 
-  // 文字/描边用提亮的普鲁士蓝；填充仍是深普鲁士蓝 + 白字
-  --primary-color: #5fa8de;
-  --primary-hover: #7bbbe8;
-  --primary-active: #9ccbee;
-  --primary-solid: #1d5f8f;
-  --primary-solid-hover: #246ea4;
-  --primary-contrast: #f1f7fc;
+  // Neutral accent: provider colors are the only hues on the page.
+  --primary-color: #ededed;
+  --primary-hover: #ffffff;
+  --primary-active: #ffffff;
+  --primary-solid: #ffffff;
+  --primary-solid-hover: #dedede;
+  --primary-contrast: #0a0a0a;
 
   --success-color: #3fb67f;
   --quota-medium-color: #ffd862;
