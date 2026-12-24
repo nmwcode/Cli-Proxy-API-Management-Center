@@ -1657,7 +1657,7 @@
   "quota_management": {
     "open_verification_link": "Mở liên kết xác minh",
     "title": "Quản lý Quota",
-    "refresh_page_quotas": "Làm mới quota trên trang này",
+    "refresh_all_quotas": "Làm mới tất cả quota",
     "sort_label": "Sắp xếp",
     "sort_default": "Mặc định",
     "sort_soonest": "Sớm khôi phục nhất",
@@ -1702,6 +1702,10 @@
     "search_clear": "Xóa tìm kiếm"
   },
   "quota_pool": {
+    "range": "{{from}} – {{to}}",
+    "pool": "Nhóm",
+    "recorded": "Đã ghi",
+    "projected": "Dự báo",
     "view": "Biểu đồ",
     "remaining": "Còn lại",
     "drain": "Tốc độ tiêu hao",
@@ -1715,9 +1719,9 @@
     "accounts": "{{count}} tài khoản",
     "accounts_partial": "Đã tải {{loaded}} / {{count}} tài khoản",
     "of_capacity": "trên {{value}}",
-    "next_reset": "Lần đặt lại tiếp theo",
-    "empties": "Hết hạn mức",
-    "lasts": "Không hết trong khoảng này",
+    "models": "Mô hình",
+    "all_models": "Tất cả mô hình",
+    "empty_at": "Hết {{time}}",
     "burn_last": "Tiêu hao {{hours}} giờ qua",
     "now": "Hiện tại",
     "history_unavailable": "Backend này không lưu lịch sử hạn mức nên chỉ hiển thị dự báo.",

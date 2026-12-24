@@ -37,6 +37,7 @@
   --border-secondary: var(--border-color);
   --border-primary: #cdc8bc;
   --border-hover: #bdb7aa;
+  --selected-outline: #7d7a72; // 选中态边界，对容器至少 3:1
 
   --primary-color: #0e3f66; // 普鲁士蓝
   --primary-hover: #15507f;
@@ -129,6 +130,7 @@
   --border-secondary: var(--border-color);
   --border-primary: #d9d9d9;
   --border-hover: #c6c6c6;
+  --selected-outline: #7c7c7c;
 
   --primary-color: #0e3f66;
   --primary-hover: #15507f;
@@ -202,6 +204,7 @@
   --border-secondary: var(--border-color);
   --border-primary: #333333;
   --border-hover: #4a4a4a;
+  --selected-outline: transparent; // 深色只靠填充与更亮的文字区分
 
   // Neutral accent: provider colors are the only hues on the page.
   --primary-color: #ededed;

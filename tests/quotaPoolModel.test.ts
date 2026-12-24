@@ -4,6 +4,8 @@ import {
   burnPerHour,
   consumedBetween,
   forecastPool,
+  poolRefills,
+  poolSpan,
   usedAt,
   type PoolReading,
 } from '@/features/quota/pool/poolModel';
@@ -34,6 +36,25 @@ describe('quota pool model', () => {
     expect(consumedBetween(reset, NOW - 4 * HOUR, NOW)).toBeCloseTo(4);
   });
 
+  test('shows three past days and pages by whole weeks', () => {
+    const dayOf = (ms: number) => new Date(ms).toDateString();
+    const span = poolSpan(0, NOW);
+    const today = new Date(NOW);
+    expect(dayOf(span.startMs)).toBe(
+      new Date(today.getFullYear(), today.getMonth(), today.getDate() - 3).toDateString()
+    );
+    expect(Math.round((span.endMs - span.startMs) / DAY)).toBe(14);
+    expect(Math.round((poolSpan(-1, NOW).startMs - span.startMs) / DAY)).toBe(-7);
+  });
+
+  test('reports what each reset gave back, joining gradual rises', () => {
+    const points = [90, 80, 100, 95, 95.4, 90, 92, 94, 94].map((value, atMs) => ({ atMs, value }));
+    expect(poolRefills(points)).toEqual([
+      { atMs: 2, from: 80, to: 100 },
+      { atMs: 7, from: 90, to: 94 },
+    ]);
+  });
+
   test('uses the window average when there is a single fresh reading', () => {
     const fresh = account('f', [{ atMs: NOW, used: 48, resetAtMs: NOW + 5 * DAY }]);
     expect(burnPerHour(fresh, 3, NOW)).toBeCloseTo(1);
@@ -60,7 +81,6 @@ describe('quota pool model', () => {
     const pool = forecastPool([steady, other], span, NOW, 3, 1);
     expect(pool.capacity).toBe(200);
     expect(pool.remaining).toBe(122);
-    expect(pool.nextResetMs).toBe(NOW + DAY);
     expect(pool.past[0].atMs).toBe(NOW - 4 * HOUR);
     const at = (ms: number) => pool.future.find((point) => point.atMs === ms)!.value;
     expect(at(NOW + DAY - 1)).toBeCloseTo(100 - 28 - 48 + 50, 2);
@@ -68,8 +88,8 @@ describe('quota pool model', () => {
     expect(pool.emptyAtMs).toBeNull();
 
     const alone = forecastPool([steady], span, NOW, 3, 2);
-    expect(alone.emptyAtMs).toBeGreaterThan(NOW + 17 * HOUR);
-    expect(alone.emptyAtMs).toBeLessThan(NOW + 21 * HOUR);
+    // 72% left at 4%/h.
+    expect(Math.abs(alone.emptyAtMs! - (NOW + 18 * HOUR))).toBeLessThan(10 * 60_000);
     expect(forecastPool([steady], span, NOW, 3, 0).emptyAtMs).toBeNull();
   });
 });

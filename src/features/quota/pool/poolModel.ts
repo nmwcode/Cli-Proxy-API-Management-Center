@@ -8,6 +8,8 @@
 import { HOUR_MS } from '@/utils/time/durations';
 
 const MINUTE_MS = 60_000;
+const SPAN_DAYS = 14;
+const PAST_DAYS = 3;
 const FUTURE_GRID_MS = 2 * HOUR_MS;
 /** Finer than a chart pixel is wide, so long histories need no point per reading. */
 const PAST_GRID_MS = 30 * MINUTE_MS;
@@ -41,7 +43,6 @@ export interface PoolForecast {
   burnPerHour: number;
   past: PoolPoint[];
   future: PoolPoint[];
-  nextResetMs: number | null;
   /** First instant the projection reaches zero inside the visible span. */
   emptyAtMs: number | null;
 }
@@ -143,6 +144,23 @@ function gridTimes(fromMs: number, toMs: number, stepMs: number, jumps: number[]
   return [...times].sort((a, b) => a - b);
 }
 
+/** Two weeks from three days ago, so recent usage stays visible beside the forecast. */
+export function poolSpan(
+  offsetWeeks: number,
+  now: number
+): { startMs: number; endMs: number; days: number } {
+  const date = new Date(now);
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - PAST_DAYS + offsetWeeks * 7);
+  const startMs = date.getTime();
+  date.setDate(date.getDate() + SPAN_DAYS);
+  return { startMs, endMs: date.getTime(), days: SPAN_DAYS };
+}
+
+export function poolRemaining(accounts: PoolAccount[], now: number): number {
+  return accounts.reduce((total, account) => total + 100 - usedAt(account, now), 0);
+}
+
 export function forecastPool(
   accounts: PoolAccount[],
   span: { startMs: number; endMs: number },
@@ -173,10 +191,15 @@ export function forecastPool(
   }));
 
   const futureStart = Math.max(now, span.startMs);
-  const futureJumps = accounts.flatMap((account) => {
-    const resets: number[] = [];
-    for (let at = nextReset(account, now); at < span.endMs; at += account.periodMs) resets.push(at);
-    return resets;
+  const futureJumps = accounts.flatMap((account, index) => {
+    const rate = rates[index] * futureUsage;
+    const runsOutAt = (fromMs: number, left: number) => fromMs + (left / rate) * HOUR_MS;
+    // Including when each account runs out keeps the empty time exact, not rounded to the grid.
+    const jumps = [runsOutAt(now, 100 - usedAt(account, now))];
+    for (let at = nextReset(account, now); at < span.endMs; at += account.periodMs) {
+      jumps.push(at, runsOutAt(at, 100));
+    }
+    return jumps;
   });
   const future = gridTimes(futureStart, span.endMs, FUTURE_GRID_MS, futureJumps).map((atMs) => ({
     atMs,
@@ -187,14 +210,28 @@ export function forecastPool(
 
   return {
     capacity: accounts.length * 100,
-    remaining: sum((account) => 100 - usedAt(account, now)),
+    remaining: poolRemaining(accounts, now),
     burnPerHour: rates.reduce((total, rate) => total + rate, 0),
     past,
     future,
-    nextResetMs:
-      accounts.length > 0 ? Math.min(...accounts.map((account) => nextReset(account, now))) : null,
     emptyAtMs: future.find((point) => point.value < 0.5)?.atMs ?? null,
   };
+}
+
+/** Each rise of a curve: quota a reset or an adjustment gave back. */
+export function poolRefills(points: PoolPoint[]): { atMs: number; from: number; to: number }[] {
+  const refills: { atMs: number; from: number; to: number }[] = [];
+  let from: number | null = null;
+  points.forEach((point, index) => {
+    const next = points[index + 1];
+    if (next && next.value > point.value) {
+      from ??= point.value;
+    } else if (from !== null) {
+      if (point.value - from >= 1) refills.push({ atMs: point.atMs, from, to: point.value });
+      from = null;
+    }
+  });
+  return refills;
 }
 
 /** Measured pool drain per bucket, as percent per hour. */

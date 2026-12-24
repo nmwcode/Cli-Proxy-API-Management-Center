@@ -7,13 +7,13 @@ import { apiClient } from './client';
 export interface QuotaHistorySample {
   atMs: number;
   authIndex: string;
-  windows: { periodHours: number; usedPercent: number; resetAtMs: number }[];
+  windows: { name: string; periodHours: number; usedPercent: number; resetAtMs: number }[];
 }
 
 interface RawSample {
   at: number;
   auth_index: string;
-  windows: { length_seconds: number; used_percent: number; reset_at: number }[];
+  windows: { name: string; length_seconds: number; used_percent: number; reset_at: number }[];
 }
 
 export const quotaHistoryApi = {
@@ -25,6 +25,7 @@ export const quotaHistoryApi = {
       atMs: sample.at * 1000,
       authIndex: sample.auth_index,
       windows: sample.windows.map((window) => ({
+        name: window.name,
         periodHours: window.length_seconds / 3600,
         usedPercent: window.used_percent,
         resetAtMs: window.reset_at * 1000,

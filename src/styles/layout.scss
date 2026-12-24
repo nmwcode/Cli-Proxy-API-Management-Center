@@ -106,16 +106,10 @@
     align-items: center;
     gap: 4px;
     padding: 6px;
-    border: 1px solid color-mix(in srgb, var(--border-color) 68%, transparent);
     border-radius: 16px;
-    background: color-mix(in srgb, var(--bg-primary) 68%, transparent);
+    // The page color hides the frame but keeps the icons legible over scrolled content.
+    background: var(--bg-secondary);
     color: var(--text-secondary);
-    box-shadow:
-      0 18px 44px rgb(0 0 0 / 0.17),
-      inset 0 1px 0 rgb(255 255 255 / 0.04);
-    --glass-blur: 16px;
-    backdrop-filter: var(--glass-backdrop-filter);
-    -webkit-backdrop-filter: var(--glass-backdrop-filter);
     pointer-events: auto;
   }
 
@@ -755,7 +749,7 @@
 .main-content {
   flex: 1 0 auto;
   min-height: 100%;
-  padding: 70px clamp(20px, 3vw, 48px) 40px;
+  padding: 84px clamp(20px, 3vw, 48px) 40px;
   display: flex;
   flex-direction: column;
   gap: $spacing-lg;
@@ -764,7 +758,7 @@
   &.main-content-logs {
     flex: 1 1 auto;
     min-height: 0;
-    padding: 70px clamp(20px, 3vw, 48px) 24px;
+    padding: 84px clamp(20px, 3vw, 48px) 24px;
     overflow: hidden;
   }
 

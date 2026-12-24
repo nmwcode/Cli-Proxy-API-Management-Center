@@ -5,7 +5,15 @@
  * providers start from the quota loaded on this page and are only projected.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProviderArtwork } from '@/components/common/ProviderArtwork';
 import { IconChevronLeft } from '@/components/ui/icons';
@@ -13,7 +21,7 @@ import { Select } from '@/components/ui/Select';
 import { getAuthFileIcon, getTypeLabel } from '@/features/authFiles/constants';
 import { useNow } from '@/hooks/useNow';
 import { quotaHistoryApi, type QuotaHistorySample } from '@/services/api/quotaHistory';
-import type { ResolvedTheme } from '@/types';
+import type { ClaudeQuotaState, ResolvedTheme } from '@/types';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
 import { normalizeRecentRequestAuthIndex } from '@/utils/recentRequests';
 import { DAY_MS, HOUR_MS } from '@/utils/time/durations';
@@ -21,11 +29,14 @@ import { QUOTA_TAB_ORDER } from '../constants';
 import type { QuotaFileEntry } from '../logic';
 import type { QuotaCardState } from '../providers';
 import type { QuotaProviderType } from '../providers/types';
-import { buildTimelineLane, timelineCells, timelineSpan } from '../quotaTimelineModel';
+import { buildTimelineLane, timelineCells } from '../quotaTimelineModel';
 import {
   buildPoolAccount,
   drainBuckets,
   forecastPool,
+  poolRefills,
+  poolRemaining,
+  poolSpan,
   type PoolAccount,
   type PoolPoint,
   type PoolReading,
@@ -45,6 +56,10 @@ const FUTURE_USAGE = [
   ['double', 2],
   ['none', 0],
 ] as const;
+/** The backend's name for the weekly window Claude meters separately for Fable. */
+const FABLE_WINDOW = '7d_oi';
+/** Closer refill labels than this share of the chart width would overlap. */
+const REFILL_LABEL_GAP = 5;
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 /** Independent pools (Antigravity) and plugin quotas have no single account percentage. */
@@ -52,12 +67,17 @@ const UNPOOLED: ReadonlySet<QuotaProviderType> = new Set(['antigravity', 'google
 
 /** Each keeps at least 3:1 against its theme's card surface. */
 const PROVIDER_COLORS: Record<'light' | 'dark', Partial<Record<QuotaProviderType, string>>> = {
-  dark: { claude: '#e58e6f', codex: '#7c86ff', meta: '#3b8cff', kimi: '#4fb6e8' },
-  light: { claude: '#c0603c', codex: '#5560e6', meta: '#1f6fe0', kimi: '#1c7fb0' },
+  dark: { claude: '#f28f73', codex: '#8aabf8', meta: '#3b8cff', kimi: '#4fb6e8' },
+  light: { claude: '#c0603c', codex: '#3d68d8', meta: '#1f6fe0', kimi: '#1c7fb0' },
 };
 
 /** Quota states carry no load time, so remember when each one first appeared. */
 const loadedAt = new WeakMap<object, number>();
+
+function loadedAtMs(quota: object, now: number): number {
+  if (!loadedAt.has(quota)) loadedAt.set(quota, Math.min(now, Date.now()));
+  return loadedAt.get(quota)!;
+}
 
 type View = 'remaining' | 'drain';
 
@@ -103,20 +123,34 @@ function useQuotaHistory(connected: boolean, now: number) {
   return { samples, unavailable };
 }
 
+function readingsOf(
+  samples: QuotaHistorySample[],
+  pick: (
+    windows: QuotaHistorySample['windows']
+  ) => QuotaHistorySample['windows'][number] | undefined
+): { periodHours: number; readings: PoolReading[] } {
+  let periodHours = 0;
+  const readings: PoolReading[] = [];
+  for (const sample of samples) {
+    const window = pick(sample.windows);
+    if (!window) continue;
+    periodHours = window.periodHours;
+    readings.push({ atMs: sample.atMs, used: window.usedPercent, resetAtMs: window.resetAtMs });
+  }
+  return { periodHours, readings };
+}
+
 function accountFor(
   entry: QuotaFileEntry,
   quota: QuotaCardState | undefined,
   samples: QuotaHistorySample[],
   now: number
 ): PoolAccount | null {
-  let periodHours = 0;
-  const readings: PoolReading[] = [];
-  for (const sample of samples) {
-    const window = sample.windows[sample.windows.length - 1];
-    if (!window) continue;
-    periodHours = window.periodHours;
-    readings.push({ atMs: sample.atMs, used: window.usedPercent, resetAtMs: window.resetAtMs });
-  }
+  const history = readingsOf(samples, (windows) =>
+    windows.filter((window) => window.name !== FABLE_WINDOW).pop()
+  );
+  const { readings } = history;
+  let { periodHours } = history;
   const lane = buildTimelineLane({
     name: entry.file.name,
     displayName: entry.file.name,
@@ -125,12 +159,38 @@ function accountFor(
     maxPeriodHours: MAX_PERIOD_HOURS,
   });
   if (quota && lane.anchorMs !== null && lane.periodHours && lane.remaining !== null) {
-    if (!loadedAt.has(quota)) loadedAt.set(quota, Math.min(now, Date.now()));
     periodHours = lane.periodHours;
     readings.push({
-      atMs: loadedAt.get(quota)!,
+      atMs: loadedAtMs(quota, now),
       used: 100 - lane.remaining,
       resetAtMs: lane.anchorMs,
+    });
+  }
+  return buildPoolAccount(getQuotaCacheKey(entry.file), periodHours, readings);
+}
+
+function fableAccountFor(
+  entry: QuotaFileEntry,
+  quota: QuotaCardState | undefined,
+  samples: QuotaHistorySample[],
+  now: number
+): PoolAccount | null {
+  if (entry.type !== 'claude') return null;
+  const history = readingsOf(samples, (windows) =>
+    windows.find((window) => window.name === FABLE_WINDOW)
+  );
+  const { readings } = history;
+  let { periodHours } = history;
+  const current =
+    quota?.status === 'success'
+      ? (quota as ClaudeQuotaState).windows.find(({ id }) => id === 'seven-day-fable')
+      : undefined;
+  if (quota && current?.resetAtMs && current.periodHours && current.usedPercent !== null) {
+    periodHours = current.periodHours;
+    readings.push({
+      atMs: loadedAtMs(quota, now),
+      used: current.usedPercent,
+      resetAtMs: current.resetAtMs,
     });
   }
   return buildPoolAccount(getQuotaCacheKey(entry.file), periodHours, readings);
@@ -145,11 +205,16 @@ const rate = (value: number) => `${value.toFixed(1)}%/h`;
 function Segmented<T extends string | number>(props: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: ReactNode }[];
   onChange: (value: T) => void;
+  className?: string;
 }) {
   return (
-    <div className={styles.segmented} role="group" aria-label={props.label}>
+    <div
+      className={`${styles.segmented} ${props.className ?? ''}`.trim()}
+      role="group"
+      aria-label={props.label}
+    >
       {props.options.map((option) => (
         <button
           key={option.value}
@@ -167,6 +232,7 @@ function Segmented<T extends string | number>(props: {
 interface PoolCardProps {
   provider: QuotaProviderType;
   accounts: PoolAccount[];
+  fableAccounts: PoolAccount[];
   total: number;
   span: { startMs: number; endMs: number; days: number };
   now: number;
@@ -177,9 +243,11 @@ interface PoolCardProps {
 }
 
 function PoolCard(props: PoolCardProps) {
-  const { provider, accounts, total, span, now, view, lookback, futureUsage, resolvedTheme } =
-    props;
+  const { provider, total, span, now, view, lookback, futureUsage, resolvedTheme } = props;
   const { t, i18n } = useTranslation();
+  const [model, setModel] = useState<'all' | 'fable'>('all');
+  const hasFable = props.fableAccounts.length > 0;
+  const accounts = hasFable && model === 'fable' ? props.fableAccounts : props.accounts;
   const [hoverMs, setHoverMs] = useState<number | null>(null);
 
   const pool = useMemo(
@@ -229,9 +297,26 @@ function PoolCard(props: PoolCardProps) {
     return point ? percent(point.value) : null;
   })();
 
+  const modelLabel = (name: string, members: PoolAccount[]) => (
+    <>
+      {name} <span>{percent(poolRemaining(members, now))}</span>
+    </>
+  );
   const label = getTypeLabel(t, provider);
+  const emptyX = pool.emptyAtMs === null ? null : x(pool.emptyAtMs);
   const nowVisible = now >= span.startMs && now <= span.endMs;
   const gradientId = `pool-${provider}`;
+  const refills: { atMs: number; from: number; to: number }[] = [];
+  if (view === 'remaining') {
+    const largestFirst = [...poolRefills(pool.past), ...poolRefills(pool.future)].sort(
+      (a, b) => b.to - b.from - (a.to - a.from)
+    );
+    for (const refill of largestFirst) {
+      if (refills.every((shown) => Math.abs(x(shown.atMs) - x(refill.atMs)) >= REFILL_LABEL_GAP)) {
+        refills.push(refill);
+      }
+    }
+  }
 
   return (
     <section
@@ -261,6 +346,18 @@ function PoolCard(props: PoolCardProps) {
               : t('quota_pool.accounts_partial', { loaded: accounts.length, count: total })}
           </span>
         </span>
+        {hasFable && (
+          <Segmented<'all' | 'fable'>
+            className={styles.models}
+            label={t('quota_pool.models')}
+            value={model}
+            options={[
+              { value: 'all', label: modelLabel(t('quota_pool.all_models'), props.accounts) },
+              { value: 'fable', label: modelLabel('Fable', props.fableAccounts) },
+            ]}
+            onChange={setModel}
+          />
+        )}
       </header>
       <div className={styles.summary}>
         <p className={styles.headline}>
@@ -269,21 +366,9 @@ function PoolCard(props: PoolCardProps) {
             {t('quota_pool.of_capacity', { value: percent(pool.capacity) })}
           </span>
         </p>
-        <dl className={styles.stats}>
-          <div>
-            <dt>{t('quota_pool.next_reset')}</dt>
-            <dd>{pool.nextResetMs === null ? '--' : formatInstant(pool.nextResetMs)}</dd>
-          </div>
-          <div>
-            <dt>{t('quota_pool.empties')}</dt>
-            <dd>
-              {pool.emptyAtMs === null ? t('quota_pool.lasts') : formatInstant(pool.emptyAtMs)}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('quota_pool.burn_last', { hours: lookback })}</dt>
-            <dd>{rate(pool.burnPerHour)}</dd>
-          </div>
+        <dl className={styles.burn}>
+          <dt>{t('quota_pool.burn_last', { hours: lookback })}</dt>
+          <dd>{rate(pool.burnPerHour)}</dd>
         </dl>
       </div>
 
@@ -310,18 +395,19 @@ function PoolCard(props: PoolCardProps) {
           >
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="var(--pool-color)" stopOpacity="0.28" />
+                <stop offset="0" stopColor="var(--pool-color)" stopOpacity="0.24" />
                 <stop offset="0.8" stopColor="var(--pool-color)" stopOpacity="0" />
               </linearGradient>
             </defs>
             {timelineCells('weekly', span).map((cell) => (
-              <path key={cell.at} className={styles.grid} d={`M${x(cell.at)},0V100`} />
+              <path key={cell.at} className={styles.gridDay} d={`M${x(cell.at)},0V100`} />
             ))}
-            <path className={styles.grid} d="M0,0H100M0,50H100M0,100H100" />
+            <path className={styles.grid} d="M0,0H100M0,50H100" />
+            <path className={styles.gridBase} d="M0,100H100" />
             {view === 'remaining' ? (
               <>
                 <path d={area(pool.past)} fill={`url(#${gradientId})`} />
-                <path d={area(pool.future)} fill={`url(#${gradientId})`} opacity="0.45" />
+                <path d={area(pool.future)} fill={`url(#${gradientId})`} opacity="0.3" />
                 <path className={styles.past} d={line(pool.past)} />
                 <path className={styles.future} d={line(pool.future)} />
               </>
@@ -352,7 +438,46 @@ function PoolCard(props: PoolCardProps) {
           {nowVisible && (
             <span className={styles.now} style={{ left: `${x(now)}%` }}>
               <span>{t('quota_pool.now')}</span>
-              {view === 'remaining' && <i style={{ top: `${y(pool.remaining)}%` }} />}
+            </span>
+          )}
+          {nowVisible && view === 'remaining' && (
+            <span
+              className={styles.dot}
+              style={{ left: `${x(now)}%`, top: `${y(pool.remaining)}%` }}
+            />
+          )}
+          {refills.map((refill) => {
+            // Above the peak, unless the "Now" label is already there.
+            const below = nowVisible && Math.abs(x(refill.atMs) - x(now)) < REFILL_LABEL_GAP;
+            return (
+              <span
+                key={refill.atMs}
+                className={styles.refill}
+                data-below={below ? '' : undefined}
+                style={{
+                  left: `${x(refill.atMs)}%`,
+                  top: `${y(below ? refill.from : refill.to)}%`,
+                }}
+              >
+                +{percent(refill.to - refill.from)}
+              </span>
+            );
+          })}
+          {view === 'remaining' && pool.emptyAtMs !== null && emptyX !== null && (
+            <span
+              className={styles.empty}
+              data-edge={emptyX < 10 ? 'start' : emptyX > 90 ? 'end' : undefined}
+              style={{ left: `${emptyX}%` }}
+            >
+              <span>
+                {t('quota_pool.empty_at', {
+                  time: new Date(pool.emptyAtMs).toLocaleString(i18n.language, {
+                    weekday: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  }),
+                })}
+              </span>
             </span>
           )}
           {hoverMs !== null && hoverValue !== null && (
@@ -375,6 +500,11 @@ function PoolCard(props: PoolCardProps) {
             );
           })}
         </div>
+        <span className={styles.legendTitle}>{t('quota_pool.pool')}</span>
+        <div className={styles.legend}>
+          <span>{t('quota_pool.recorded')}</span>
+          <span data-projected="">{t('quota_pool.projected')}</span>
+        </div>
       </div>
     </section>
   );
@@ -388,7 +518,7 @@ export function QuotaPools({ entries, quotaFor, resolvedTheme, connected }: Quot
   const [lookback, setLookback] = useState<number>(3);
   const [future, setFuture] = useState<string>('same');
   const [offset, setOffset] = useState(0);
-  const span = useMemo(() => timelineSpan('weekly', offset, now), [offset, now]);
+  const span = useMemo(() => poolSpan(offset, now), [offset, now]);
 
   const pools = useMemo(() => {
     const byAuth = new Map<string, QuotaHistorySample[]>();
@@ -399,11 +529,15 @@ export function QuotaPools({ entries, quotaFor, resolvedTheme, connected }: Quot
     }
     return QUOTA_TAB_ORDER.filter((type) => !UNPOOLED.has(type)).flatMap((type) => {
       const members = entries.filter((entry) => entry.type === type && !entry.file.disabled);
-      const accounts = members.flatMap((entry) => {
-        const authIndex = normalizeRecentRequestAuthIndex(entry.file.authIndex) ?? '';
-        return accountFor(entry, quotaFor(entry), byAuth.get(authIndex) ?? [], now) ?? [];
-      });
-      return accounts.length > 0 ? [{ type, accounts, total: members.length }] : [];
+      const samplesOf = (entry: QuotaFileEntry) =>
+        byAuth.get(normalizeRecentRequestAuthIndex(entry.file.authIndex) ?? '') ?? [];
+      const accounts = members.flatMap(
+        (entry) => accountFor(entry, quotaFor(entry), samplesOf(entry), now) ?? []
+      );
+      const fableAccounts = members.flatMap(
+        (entry) => fableAccountFor(entry, quotaFor(entry), samplesOf(entry), now) ?? []
+      );
+      return accounts.length > 0 ? [{ type, accounts, fableAccounts, total: members.length }] : [];
     });
   }, [entries, quotaFor, samples, now]);
 
@@ -425,46 +559,53 @@ export function QuotaPools({ entries, quotaFor, resolvedTheme, connected }: Quot
           ]}
           onChange={setView}
         />
-        <span className={styles.muted}>{t('quota_pool.burn_rate')}</span>
-        <Segmented<number>
-          label={t('quota_pool.burn_rate')}
-          value={lookback}
-          options={LOOKBACK_HOURS.map((hours) => ({ value: hours, label: `${hours}h` }))}
-          onChange={setLookback}
-        />
-        <span className={styles.muted}>{t('quota_pool.future')}</span>
-        <div className={styles.select}>
-          <Select
-            value={future}
-            options={FUTURE_USAGE.map(([key]) => ({
-              value: key,
-              label: t(`quota_pool.future_${key}`),
-            }))}
-            onChange={setFuture}
-            ariaLabel={t('quota_pool.future')}
-            size="sm"
+        <div className={styles.field}>
+          <span className={styles.muted}>{t('quota_pool.burn_rate')}</span>
+          <Segmented<number>
+            label={t('quota_pool.burn_rate')}
+            value={lookback}
+            options={LOOKBACK_HOURS.map((hours) => ({ value: hours, label: `${hours}h` }))}
+            onChange={setLookback}
           />
         </div>
-        <span className={styles.range}>
+        <div className={styles.field}>
+          <span className={styles.muted}>{t('quota_pool.future')}</span>
+          <div className={styles.select}>
+            <Select
+              value={future}
+              options={FUTURE_USAGE.map(([key]) => ({
+                value: key,
+                label: t(`quota_pool.future_${key}`),
+              }))}
+              onChange={setFuture}
+              ariaLabel={t('quota_pool.future')}
+              size="sm"
+            />
+          </div>
+        </div>
+        <div className={styles.range}>
+          <span className={styles.muted}>
+            {t('quota_pool.range', { from: day(span.startMs), to: day(span.endMs - 1) })}
+          </span>
           <button
             type="button"
             onClick={() => setOffset(offset - 1)}
             aria-label={t('quota_management.windows_prev')}
           >
-            <IconChevronLeft size={14} />
+            <IconChevronLeft size={16} />
           </button>
-          <span className={styles.muted}>
-            {day(span.startMs)} – {day(span.endMs - 1)}
-          </span>
+          <button type="button" className={styles.today} onClick={() => setOffset(0)}>
+            {t('quota_management.windows_today')}
+          </button>
           <button
             type="button"
             className={styles.nextRange}
             onClick={() => setOffset(offset + 1)}
             aria-label={t('quota_management.windows_next')}
           >
-            <IconChevronLeft size={14} />
+            <IconChevronLeft size={16} />
           </button>
-        </span>
+        </div>
       </div>
       {unavailable && <p className={styles.muted}>{t('quota_pool.history_unavailable')}</p>}
       {pools.map((pool) => (
@@ -472,6 +613,7 @@ export function QuotaPools({ entries, quotaFor, resolvedTheme, connected }: Quot
           key={pool.type}
           provider={pool.type}
           accounts={pool.accounts}
+          fableAccounts={pool.fableAccounts}
           total={pool.total}
           span={span}
           now={now}
